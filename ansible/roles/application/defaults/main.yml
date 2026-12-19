@@ -1,0 +1,6 @@
+---
+app_name: demo-app
+app_image: demo-app:latest
+app_port: 80
+app_source_dir: "{{ playbook_dir }}/../../app/demo-app"
+remote_app_dir: /opt/demo-app

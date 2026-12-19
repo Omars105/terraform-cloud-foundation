@@ -1,0 +1,5 @@
+bucket         = "terraform-cloud-foundation-tfstate-ACCOUNT_ID-us-east-1"
+key            = "dev/terraform.tfstate"
+region         = "us-east-1"
+dynamodb_table = "terraform-cloud-foundation-locks"
+encrypt        = true

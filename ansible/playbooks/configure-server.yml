@@ -1,0 +1,8 @@
+---
+- name: Configure application server and deploy demo-app
+  hosts: app_servers
+  become: true
+
+  roles:
+    - role: docker
+    - role: application
