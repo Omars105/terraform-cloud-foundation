@@ -1,19 +1,57 @@
 # Terraform Cloud Foundation
 
-A modular Infrastructure as Code (IaC) foundation on AWS built with **Terraform**, **Ansible**, **Docker**, and **GitHub Actions** — configured for **AWS Free Tier** in `eu-north-1` (Stockholm).
+[![Terraform](https://img.shields.io/badge/Terraform-%3E%3D1.6.0-7B42BC?logo=terraform&logoColor=white)](https://www.terraform.io/)
+[![AWS](https://img.shields.io/badge/AWS-eu--north--1%20(Free%20Tier)-FF9900?logo=amazonwebservices&logoColor=white)](https://aws.amazon.com/free/)
+[![Ansible](https://img.shields.io/badge/Ansible-Configuration-EE0000?logo=ansible&logoColor=white)](https://www.ansible.com/)
+[![Docker](https://img.shields.io/badge/Docker-Nginx%20Alpine-2496ED?logo=docker&logoColor=white)](https://www.docker.com/)
+[![GitHub Actions](https://img.shields.io/badge/CI%2FCD-GitHub%20Actions-2088FF?logo=githubactions&logoColor=white)](https://github.com/features/actions)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
-## Architecture Overview
+A production-oriented, modular Infrastructure as Code (IaC) foundation on AWS built with **Terraform**, **Ansible**, **Docker**, and **GitHub Actions** — engineered to stay within the **AWS Free Tier** in `eu-north-1` (Stockholm).
 
-- **Remote State Bootstrap (`bootstrap/state-backend/`)**: S3 bucket (versioned, `AES256`-encrypted, public access blocked) and DynamoDB table (`PAY_PER_REQUEST`, `LockID`) for Terraform state locking.
-- **Modular Terraform (`infrastructure/modules/`)**:
-  - `networking` — VPC, public/private subnets, Internet Gateway, route tables (NAT Gateway disabled by default for Free Tier).
-  - `security` — Security Group with HTTP (80), optional HTTPS (443), and IP-restricted SSH (22).
-  - `iam` — EC2 IAM role with SSM Session Manager access and least-privilege S3 bucket policy.
-  - `storage` — S3 bucket with versioning, `AES256` encryption, and 30-day noncurrent version expiration.
-  - `compute` — Ubuntu 24.04 LTS `t3.micro` EC2 instance (Free Tier eligible in `eu-north-1`) with IMDSv2 enforced and encrypted 20 GB `gp3` volume.
-- **Environment Composition (`infrastructure/environments/dev/`)**: Wires all 5 modules together using partial S3 backend config (`backend.hcl`).
-- **Configuration Management (`ansible/`)**: Installs Docker and deploys the containerized Nginx app (`app/demo-app/`) idempotently with `--restart unless-stopped`.
-- **Automation & CI/CD**: `Makefile` shortcuts, `scripts/` (`deploy.sh`, `verify.sh`, `cleanup.sh`), offline `terraform test` (`mock_provider "aws" {}`), integration smoke test, and GitHub Actions workflows.
+---
+
+## Architecture Diagram
+
+![Terraform Cloud Foundation Architecture Diagram](docs/screenshots/architecture-diagram.jpg)
+
+---
+
+## How the Project Works (Simple View)
+
+### 1. End-to-End Lifecycle
+
+```mermaid
+flowchart LR
+    A["1. Bootstrap\nS3 + DynamoDB"] --> B["2. Terraform\nVPC, SG, IAM, S3, EC2"]
+    B --> C["3. Ansible\nInstall Docker via SSH"]
+    C --> D["4. Docker\nRun Nginx demo-app"]
+    D --> E["5. Verify\nHTTP 200 Smoke Test"]
+    E --> F["6. Cleanup\nDestroy Dev ($0)"]
+```
+
+### 2. GitHub Actions CI/CD Pipeline
+
+```mermaid
+flowchart TD
+    PR["Push / Pull Request to main"] --> Checks["terraform-checks.yml\nfmt • validate • test"]
+    PR -->|"touches infrastructure/**"| Plan["terraform-plan.yml\nPreview AWS Changes"]
+    Manual["Manual Trigger\n(workflow_dispatch)"] --> Apply["terraform-apply.yml\nDeploy dev Environment"]
+```
+
+---
+
+## Foundation Modules (Built in Dependency Order)
+
+| Order | Module | What It Provisions | Key Security & Free-Tier Choice |
+| :--- | :--- | :--- | :--- |
+| 1 | `networking` | VPC (`10.0.0.0/16`), public & private subnets, IGW, route tables | NAT Gateway disabled by default (saves ~\$32/mo) |
+| 2 | `security` | Security group with standalone v5 ingress/egress rules | SSH (22) closed by default; restricted to `YOUR_IP/32` |
+| 3 | `storage` | Private S3 bucket for app/artifacts | `AES256` (no KMS CMK fee), TLS-only policy, 30-day lifecycle |
+| 4 | `iam` | EC2 IAM role + instance profile | SSM Session Manager + S3 access scoped to 1 bucket ARN |
+| 5 | `compute` | Ubuntu 24.04 LTS EC2 instance (`t3.micro`) | Free Tier in `eu-north-1`, IMDSv2 enforced, 20 GB encrypted `gp3` |
+
+---
 
 ## Repository Structure
 
@@ -28,14 +66,16 @@ terraform-cloud-foundation/
 │   │   ├── compute/
 │   │   └── storage/
 │   └── environments/dev/          # Dev environment composition (eu-north-1)
-├── ansible/                       # Server configuration & app deployment
+├── ansible/                       # Server configuration & Docker deployment
 ├── app/demo-app/                  # Containerized Nginx demo application
 ├── scripts/                       # deploy.sh, verify.sh, cleanup.sh
-├── tests/                         # Terraform native tests & HTTP smoke test
+├── tests/                         # Offline Terraform tests & HTTP smoke test
 ├── docs/                          # Architecture, ADRs, security, cost, runbooks
 ├── .github/workflows/             # GitHub Actions CI/CD workflows
 └── Makefile                       # Common command shortcuts
 ```
+
+---
 
 ## Quick Start
 
@@ -43,6 +83,7 @@ terraform-cloud-foundation/
 ```bash
 ssh-keygen -t ed25519 -f ~/.ssh/terraform-cloud-foundation -C "dev-ansible"
 ```
+Only the **public key** (`.pub`) is uploaded to AWS via Terraform; your **private key** stays on your machine for Ansible.
 
 ### 2. Bootstrap Remote State (Run Once)
 ```bash
@@ -58,10 +99,10 @@ cd ../../infrastructure/environments/dev
 cp backend.hcl.example backend.hcl
 cp terraform.tfvars.example terraform.tfvars
 ```
-- Update `backend.hcl` with your `state_bucket_name` and `lock_table_name`.
+- Update `backend.hcl` with `state_bucket_name` and `lock_table_name`.
 - Update `terraform.tfvars` with your public IP (`/32`) in `allowed_ssh_cidrs` and your `.pub` key path.
 
-### 4. Validate, Test, and Deploy (from Repo Root)
+### 4. Validate, Test & Deploy (from Repo Root)
 ```bash
 make fmt-check
 make validate
@@ -72,7 +113,8 @@ make deploy
 ### 5. Configure EC2 & Deploy `demo-app` with Ansible
 ```bash
 cp ansible/inventory/hosts.example.ini ansible/inventory/hosts.ini
-# Replace the placeholder IP with: terraform -chdir=infrastructure/environments/dev output -raw instance_public_ip
+# Replace the placeholder IP with:
+# terraform -chdir=infrastructure/environments/dev output -raw instance_public_ip
 cd ansible
 ansible-playbook -i inventory/hosts.ini playbooks/configure-server.yml
 ```
@@ -87,6 +129,8 @@ make verify
 make cleanup
 ```
 
+---
+
 ## GitHub Actions Authentication Note
 
 > **Best Practice Notice:** In production, **AWS OIDC (`id-token: write` + `AWS_ROLE_ARN`)** is the recommended best practice for authenticating GitHub Actions to AWS because it issues short-lived temporary credentials with zero stored static keys.
@@ -99,12 +143,28 @@ make cleanup
 >
 > Rotate and delete IAM access keys once you finish testing.
 
+---
+
 ## AWS Free Tier Choices
 
-- **Region**: `eu-north-1` (`t3.micro` is Free Tier eligible here).
-- **No NAT Gateway** by default (`enable_nat_gateway = false`, avoiding ~\$32/month).
-- **SSE-S3 (`AES256`)** instead of KMS CMKs (avoiding \$1/key/month).
-- **20 GB `gp3` EBS** root volume (within the 30 GB Free Tier limit).
+| Setting | Choice | Why |
+| :--- | :--- | :--- |
+| Region | `eu-north-1` | `t3.micro` is Free Tier eligible here |
+| NAT Gateway | `enable_nat_gateway = false` | Avoids ~\$32/month charge |
+| Encryption | SSE-S3 (`AES256`) | Avoids \$1/key/month KMS CMK charge |
+| EBS Root Volume | 20 GB `gp3` (encrypted) | Fits within the 30 GB Free Tier limit |
+| Remote State Lock | DynamoDB `PAY_PER_REQUEST` | \$0 when idle |
+
+---
+
+## Documentation
+
+- [Architecture Overview](docs/architecture/overview.md)
+- [ADR-0001: Remote State Backend](docs/adr/0001-remote-state-backend.md)
+- [Security Baseline](docs/security/security-baseline.md)
+- [Cost Estimation (Free Tier)](docs/cost/cost-estimation.md)
+- [Troubleshooting Guide](docs/troubleshooting/common-issues.md)
+- [Screenshots Checklist](docs/screenshots/README.md)
 
 ## License
 
