@@ -10,13 +10,57 @@ on:
         type: choice
         options:
           - dev
+      run_smoke_test:
+        description: "Run HTTP 200 smoke test after apply (requires Ansible to have configured port 80)"
+        required: false
+        default: true
+        type: boolean
 
 permissions:
   contents: read
 
 jobs:
-  apply:
+  plan:
     runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.9.8
+
+      # Free-tier fallback: uses IAM access keys instead of OIDC (see README note)
+      - name: Configure AWS Credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: eu-north-1
+
+      - name: Terraform Init & Save Plan
+        working-directory: infrastructure/environments/${{ inputs.environment }}
+        run: |
+          terraform init \
+            -backend-config="bucket=${{ secrets.TF_STATE_BUCKET }}" \
+            -backend-config="key=${{ inputs.environment }}/terraform.tfstate" \
+            -backend-config="region=eu-north-1" \
+            -backend-config="dynamodb_table=${{ secrets.TF_LOCK_TABLE }}" \
+            -backend-config="encrypt=true"
+          terraform plan -no-color -out=tfplan
+
+      - name: Upload Saved Plan Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: tfplan-${{ inputs.environment }}
+          path: infrastructure/environments/${{ inputs.environment }}/tfplan
+          retention-days: 1
+
+  apply:
+    needs: plan
+    runs-on: ubuntu-latest
+    # Configure Required Reviewers on this GitHub Environment to enforce human approval of the saved plan
     environment: ${{ inputs.environment }}
     steps:
       - name: Checkout
@@ -35,7 +79,13 @@ jobs:
           aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
           aws-region: eu-north-1
 
-      - name: Terraform Init & Apply
+      - name: Download Saved Plan Artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: tfplan-${{ inputs.environment }}
+          path: infrastructure/environments/${{ inputs.environment }}
+
+      - name: Terraform Init & Apply Saved Plan
         working-directory: infrastructure/environments/${{ inputs.environment }}
         run: |
           terraform init \
@@ -44,4 +94,10 @@ jobs:
             -backend-config="region=eu-north-1" \
             -backend-config="dynamodb_table=${{ secrets.TF_LOCK_TABLE }}" \
             -backend-config="encrypt=true"
-          terraform apply -auto-approve
+          terraform apply -auto-approve tfplan
+
+      - name: Verify Deployment (Smoke Test)
+        if: inputs.run_smoke_test
+        run: |
+          PUBLIC_IP="$(terraform -chdir=infrastructure/environments/${{ inputs.environment }} output -raw instance_public_ip)"
+          ./tests/integration/smoke_test.sh "http://${PUBLIC_IP}/"

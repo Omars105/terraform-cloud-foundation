@@ -38,4 +38,4 @@ cleanup: ## Destroy infrastructure for ENV to stay within AWS Free Tier
 	./scripts/cleanup.sh $(ENV)
 
 ansible-check: ## Syntax-check Ansible playbook
-	ansible-playbook -i ansible/inventory/hosts.example.ini ansible/playbooks/configure-server.yml --syntax-check
+	cd ansible && ansible-playbook -i inventory/hosts.example.ini playbooks/configure-server.yml --syntax-check
