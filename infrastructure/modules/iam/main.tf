@@ -26,7 +26,7 @@ resource "aws_iam_role_policy_attachment" "ssm" {
 }
 
 data "aws_iam_policy_document" "s3_access" {
-  count = var.storage_bucket_arn != "" ? 1 : 0
+  count = var.enable_s3_access ? 1 : 0
 
   statement {
     effect = "Allow"
@@ -43,7 +43,7 @@ data "aws_iam_policy_document" "s3_access" {
 }
 
 resource "aws_iam_role_policy" "s3_access" {
-  count = var.storage_bucket_arn != "" ? 1 : 0
+  count = var.enable_s3_access ? 1 : 0
 
   name   = "${var.name_prefix}-s3-access"
   role   = aws_iam_role.ec2.id

@@ -166,6 +166,28 @@ make cleanup
 - [Troubleshooting Guide](docs/troubleshooting/common-issues.md)
 - [Screenshots Checklist](docs/screenshots/README.md)
 
+---
+
+## Live Deployment Showcase
+
+### Live Application (`demo-app` on Nginx + Docker)
+![Live Demo App](docs/screenshots/demo-app-live.png)
+
+### AWS EC2 Instance (`t3.micro` in `eu-north-1a`, 3/3 checks passed)
+![AWS EC2 Console](docs/screenshots/aws-ec2-console.png)
+
+### DynamoDB State Lock Table (`LockID`)
+![AWS DynamoDB Lock Table](docs/screenshots/aws-dynamodb-locks.png)
+
+### Ansible Configuration & Deployment (`ok=10, changed=7, failed=0`)
+![Ansible Playbook Run](docs/screenshots/ansible-playbook-run.png)
+
+### Verification & HTTP 200 Smoke Test
+![Verify and Smoke Test](docs/screenshots/verify-smoke-test.png)
+
+### Clean Teardown (`28 resources destroyed`)
+![Terraform Destroy Cleanup](docs/screenshots/terraform-destroy-cleanup.png)
+
 ## License
 
 MIT — see [LICENSE](LICENSE).

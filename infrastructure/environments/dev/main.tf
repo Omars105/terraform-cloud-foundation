@@ -33,6 +33,7 @@ module "iam" {
   source = "../../modules/iam"
 
   name_prefix        = local.name_prefix
+  enable_s3_access   = true
   storage_bucket_arn = module.storage.bucket_arn
 }
 
