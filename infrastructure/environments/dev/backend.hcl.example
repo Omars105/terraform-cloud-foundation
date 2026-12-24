@@ -1,0 +1,6 @@
+# Copy this file to backend.hcl (gitignored) and fill in outputs from bootstrap/state-backend
+bucket         = "terraform-cloud-foundation-tfstate-123456789012"
+key            = "dev/terraform.tfstate"
+region         = "eu-north-1"
+dynamodb_table = "terraform-cloud-foundation-locks"
+encrypt        = true

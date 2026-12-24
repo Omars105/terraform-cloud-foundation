@@ -1,0 +1,8 @@
+# Copy this file to terraform.tfvars (gitignored) and customize for your machine
+aws_region          = "eu-north-1"
+project_name        = "terraform-cloud-foundation"
+environment         = "dev"
+enable_nat_gateway  = false
+instance_type       = "t3.micro"
+allowed_ssh_cidrs   = ["203.0.113.10/32"] # Replace with your public IP/32
+ssh_public_key_path = "~/.ssh/terraform-cloud-foundation.pub"
